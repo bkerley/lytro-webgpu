@@ -11,21 +11,26 @@
     <title>lytro-webgpu</title>
   </head>
   <body>
-    <header>
-      <h1>lytro-webgpu</h1>
-      <p>
-        Drop an .LFP or .LFR photo, and your caldata .tar, anywhere on this page.
-        Files are read in your browser and never uploaded.
-      </p>
-      <input id="files" type="file" multiple accept=".lfp,.lfr,.tar" />
-    </header>
-    <p id="status" role="status"></p>
-    <section id="calibration"></section>
-    <section id="picture"></section>
-    <footer>
-      Free software under the GNU AGPL, version 3 or later.
-      <a id="license">License</a>
-    </footer>
+    <main id="stage">
+      <p id="empty">Drop an .LFP or .LFR photo, and your caldata .tar, anywhere on this page.</p>
+    </main>
+    <aside>
+      <header>
+        <h1>lytro-webgpu</h1>
+        <input id="files" type="file" multiple accept=".lfp,.lfr,.tar" aria-label="Open files" />
+        <p class="note">Files are read in your browser and never uploaded.</p>
+        <p id="calibration" class="note"></p>
+        <p id="status" role="status"></p>
+        <p id="name"></p>
+      </header>
+      <nav id="tabs" aria-label="View"></nav>
+      <div id="controls"></div>
+      <details id="info"></details>
+      <footer>
+        Free software under the GNU AGPL, version 3 or later.
+        <a id="license">License</a>
+      </footer>
+    </aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

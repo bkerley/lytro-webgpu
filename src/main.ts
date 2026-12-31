@@ -1,70 +1,55 @@
 import licenseUrl from "../LICENSE?url&no-inline";
-import "./style.css";
 import { fitLattice, latticeSeed } from "./grid";
-import { refocusPanel } from "./refocus-panel";
 import { findWhiteImage, readCalibration, type Calibration } from "./lfp/calibration";
-import { readPicture, type DepthMap, type FocalImage, type Picture } from "./lfp/picture";
+import { readPicture, type Picture } from "./lfp/picture";
+import { previewPanels } from "./preview-panels";
+import { refocusPanel } from "./refocus-panel";
 import { sensorPanel } from "./sensor-panel";
-import { el } from "./ui";
+import "./style.css";
+import { el, type Panel } from "./ui";
 
 const byId = (id: string) => document.getElementById(id)!;
 const status = byId("status");
+const stage = byId("stage");
+const tabs = byId("tabs");
+const controls = byId("controls");
 (byId("license") as HTMLAnchorElement).href = licenseUrl;
 
 let calibration: Calibration | undefined;
 let picture: Picture | undefined;
 let pictureName = "";
-let urls: string[] = [];
+let panels: Panel[] = [];
+let generation = 0;
 
-function objectUrl(blob: Blob): string {
-  const url = URL.createObjectURL(blob);
-  urls.push(url);
-  return url;
+function select(panel: Panel): void {
+  for (const p of panels) {
+    const hidden = p !== panel;
+    p.stage.hidden = hidden;
+    p.controls.hidden = hidden;
+  }
+  [...tabs.children].forEach((tab, i) => tab.setAttribute("aria-pressed", String(panels[i] === panel)));
+  panel.show?.();
 }
 
-function image(blob: Blob, alt: string): HTMLImageElement {
-  const img = el("img");
-  img.src = objectUrl(blob);
-  img.alt = alt;
-  return img;
+/** Keeps the tabs in the order given, and shows `focus` if there is one. */
+function setPanels(next: Panel[], focus = next[0]): void {
+  panels = next;
+  stage.querySelectorAll(":scope > :not(#empty)").forEach((n) => n.remove());
+  stage.append(...panels.map((p) => p.stage));
+  controls.replaceChildren(...panels.map((p) => p.controls));
+  tabs.replaceChildren(
+    ...panels.map((p) => {
+      const tab = el("button", p.label);
+      tab.addEventListener("click", () => select(p));
+      return tab;
+    }),
+  );
+  tabs.hidden = panels.length < 2;
+  byId("empty").hidden = panels.length > 0;
+  if (focus) select(focus);
 }
 
-function focalViewer(stack: FocalImage[]): HTMLElement[] {
-  const sources = stack.map((s) => objectUrl(s.jpeg));
-  const img = el("img");
-  const label = el("p");
-  const slider = el("input");
-  slider.type = "range";
-  slider.max = String(stack.length - 1);
-  slider.value = String(Math.floor(stack.length / 2));
-  slider.ariaLabel = "Focus";
-  const show = () => {
-    const i = Number(slider.value);
-    img.src = sources[i]!;
-    img.alt = `Lytro's render at focus ${stack[i]!.focus}`;
-    label.textContent = `Focus ${stack[i]!.focus} (rendered by Lytro's software)`;
-  };
-  slider.addEventListener("input", show);
-  show();
-  return [el("h3", "Focal stack"), img, slider, label];
-}
-
-function depthCanvas({ width, height, values }: DepthMap): HTMLCanvasElement {
-  const canvas = el("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const min = values.reduce((a, b) => Math.min(a, b), Infinity);
-  const max = values.reduce((a, b) => Math.max(a, b), -Infinity);
-  const pixels = new ImageData(width, height);
-  values.forEach((v, i) => {
-    const g = Math.round((255 * (v - min)) / (max - min || 1));
-    pixels.data.set([g, g, g, 255], i * 4);
-  });
-  canvas.getContext("2d")!.putImageData(pixels, 0, 0);
-  return canvas;
-}
-
-function describe(p: Picture): HTMLDListElement {
+function describe(p: Picture): HTMLElement[] {
   const m = p.metadata;
   const list = el("dl");
   const rows: [string, unknown][] = [
@@ -72,13 +57,13 @@ function describe(p: Picture): HTMLDListElement {
     ["Taken", m.devices?.clock?.zuluTime],
     ["Sensor", m.image && `${m.image.width} × ${m.image.height}, ${m.image.pixelPacking?.bitsPerPixel}-bit`],
     ["ISO", m.image?.iso],
+    ["Lens", m.devices?.lens?.fNumber && `f/${m.devices.lens.fNumber.toFixed(1)}`],
     ["Zoom / focus step", m.devices?.lens && `${m.devices.lens.zoomStep} / ${m.devices.lens.focusStep}`],
-    ["Raw data", p.raw ? `${(p.raw.size / 1e6).toFixed(1)} MB` : "none (preview file)"],
   ];
   for (const [term, value] of rows) {
     if (value !== undefined) list.append(el("dt", term), el("dd", String(value)));
   }
-  return list;
+  return [el("summary", "Photo info"), list];
 }
 
 function calibrationStatus(): string {
@@ -93,8 +78,15 @@ function calibrationStatus(): string {
   return white ? `${loaded} This photo uses white image ${white.name}.` : `${loaded} It has no match for this photo.`;
 }
 
-let panels: { destroy(): void }[] = [];
-let generation = 0;
+function render(): void {
+  panels.forEach((p) => p.destroy());
+  setPanels(picture ? previewPanels(picture) : []);
+  byId("calibration").textContent = calibrationStatus();
+  byId("name").textContent = pictureName;
+  const info = byId("info");
+  info.hidden = !picture;
+  info.replaceChildren(...(picture ? describe(picture) : []));
+}
 
 /** GPU work for a shot that has both its raw data and its white image. */
 async function process(): Promise<void> {
@@ -109,8 +101,7 @@ async function process(): Promise<void> {
     status.textContent = "Developing on the GPU…";
     const sensor = await sensorPanel(shot, white);
     if (stale()) return sensor.destroy();
-    panels.push(sensor);
-    byId("picture").append(sensor.node);
+    setPanels([sensor, ...panels]);
 
     status.textContent = "Finding the microlens grid…";
     const { width, height } = shot.metadata.image;
@@ -123,34 +114,19 @@ async function process(): Promise<void> {
     if (stale()) return;
 
     status.textContent = "Decoding the light field…";
-    const refocus = await refocusPanel(sensor.texture, lattice, pictureName);
+    const lensFNumber = shot.metadata.devices?.lens?.fNumber ?? 2;
+    const refocus = await refocusPanel(sensor.texture, lattice, pictureName, lensFNumber);
     if (stale()) return refocus.destroy();
-    panels.push(refocus);
-    sensor.node.before(refocus.node);
+    setPanels([refocus, ...panels]);
     status.textContent = "";
   } catch (error) {
     if (!stale()) status.textContent = error instanceof Error ? error.message : String(error);
   }
 }
 
-function render(): void {
-  byId("calibration").replaceChildren(el("p", calibrationStatus()));
-  const section = byId("picture");
-  urls.forEach((u) => URL.revokeObjectURL(u));
-  urls = [];
-  section.replaceChildren();
-  panels.forEach((p) => p.destroy());
-  panels = [];
-  if (!picture) return;
-
-  section.append(el("h2", pictureName), describe(picture));
-  if (picture.thumbnail) section.append(image(picture.thumbnail, "Embedded thumbnail"));
-  if (picture.focalStack.length) section.append(...focalViewer(picture.focalStack));
-  if (picture.depthMap) section.append(el("h3", "Depth map"), depthCanvas(picture.depthMap));
-}
-
 async function open(files: Iterable<File>): Promise<void> {
   const problems: string[] = [];
+  generation++; // abandon work on whatever was open before
   status.textContent = "Reading…";
   for (const file of files) {
     try {

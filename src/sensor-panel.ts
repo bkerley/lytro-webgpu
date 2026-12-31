@@ -6,7 +6,7 @@ import { screen } from "./gpu/screen";
 import viewCode from "./gpu/sensor-view.wgsl?raw";
 import type { WhiteImage } from "./lfp/calibration";
 import type { Picture } from "./lfp/picture";
-import { el, slider } from "./ui";
+import { el, group, pointInPicture, slider } from "./ui";
 
 export async function sensorPanel(picture: Picture, white: WhiteImage) {
   const device = await gpuDevice();
@@ -16,14 +16,15 @@ export async function sensorPanel(picture: Picture, white: WhiteImage) {
   let flatWhite: GPUTexture | undefined;
 
   const canvas = el("canvas");
-  canvas.width = 1288;
-  canvas.height = Math.round((1288 * params.height) / params.width);
+  canvas.width = 1932;
+  canvas.height = Math.round((1932 * params.height) / params.width);
   canvas.className = "sensor";
+  canvas.title = "Click to zoom in on the microlens images";
   const draw = screen(device, canvas, viewCode, 32);
   let zoom: [number, number] | undefined;
   let showWhite = false;
 
-  const exposure = slider("Exposure (stops)", -3, 3, 0.1, 0, () => render());
+  const exposure = slider("Exposure", { min: -3, max: 3, step: 0.1, value: 0, change: () => render() });
   const toggle = el("input");
   toggle.type = "checkbox";
   const toggleLabel = el("label", " Show the white image");
@@ -45,23 +46,15 @@ export async function sensorPanel(picture: Picture, white: WhiteImage) {
     render();
   });
   canvas.addEventListener("click", (e) => {
-    const box = canvas.getBoundingClientRect();
-    zoom = zoom
-      ? undefined
-      : [((e.clientX - box.left) / box.width) * params.width, ((e.clientY - box.top) / box.height) * params.height];
+    const [x, y] = pointInPicture(canvas, e);
+    zoom = zoom ? undefined : [x * params.width, y * params.height];
     render();
   });
   render();
 
-  const node = el("div");
-  node.append(
-    el("h3", "Developed raw"),
-    el("p", "Click to zoom in on the microlens images."),
-    canvas,
-    exposure.node,
-    toggleLabel,
-  );
-  return { node, texture: developed, destroy: () => (developed.destroy(), flatWhite?.destroy()) };
+  const controls = group("Sensor", exposure.node, toggleLabel);
+  const destroy = () => (developed.destroy(), flatWhite?.destroy());
+  return { label: "Sensor", stage: canvas, controls, show: render, texture: developed, destroy };
 }
 
 function neutral(p: ReturnType<typeof rawParams>) {

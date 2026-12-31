@@ -1,39 +1,100 @@
-// Focus, aperture and viewpoint controls over the decoded light field.
+// Focus, aperture, viewpoint and tone controls over the decoded light field.
+import { apertureRadius, fNumberForRadius, formatFNumber } from "./aperture";
 import { decodeViews, VIEW_RADIUS } from "./gpu/decode";
 import { gpuDevice } from "./gpu/device";
 import refocusCode from "./gpu/refocus.wgsl?raw";
 import { screen } from "./gpu/screen";
 import type { Lattice } from "./grid";
-import { el, slider } from "./ui";
+import { el, group, type Panel, pointInPicture, slider } from "./ui";
 
-export async function refocusPanel(sensor: GPUTexture, lattice: Lattice, name: string) {
+export async function refocusPanel(
+  sensor: GPUTexture,
+  lattice: Lattice,
+  name: string,
+  lensFNumber: number,
+): Promise<Panel> {
   const device = await gpuDevice();
   const views = await decodeViews(device, sensor, lattice);
+  const pitch = Math.hypot(...lattice.a);
 
   const canvas = el("canvas");
   canvas.width = views.width;
   canvas.height = views.height;
   canvas.className = "refocus";
-  const draw = screen(device, canvas, refocusCode, 32);
+  canvas.title = "Drag to look around, double-click to recenter";
+  const draw = screen(device, canvas, refocusCode, 48);
   const linear = device.createSampler({ magFilter: "linear", minFilter: "linear" });
   const array = views.createView({ dimension: "2d-array" });
   let center: [number, number] = [0, 0];
 
-  const focus = slider("Focus", -2, 2, 0.02, 0, () => render());
-  const aperture = slider("Aperture", 0.5, VIEW_RADIUS, 0.1, VIEW_RADIUS - 1, () => render());
-  const exposure = slider("Exposure (stops)", -3, 3, 0.1, 0, () => render());
-  const render = () =>
+  const render = () => {
+    const radius = apertureRadius(fNumber(), lensFNumber, pitch);
     draw(
-      new Float32Array([...center, aperture.value(), focus.value(), 2 ** exposure.value(), VIEW_RADIUS, 0, 0]),
+      new Float32Array([
+        ...center,
+        radius,
+        focus.value(),
+        2 ** exposure.value(),
+        VIEW_RADIUS,
+        ...[contrast, highlights, shadows, whites, blacks].map((s) => s.value() / 100),
+        0,
+      ]),
       array,
       linear,
     );
+  };
 
-  // drag the scene: the foreground follows the pointer, like turning an object
+  // the slider counts in stops, so equal travel is an equal change in blur
+  const widest = fNumberForRadius(VIEW_RADIUS + 0.5, lensFNumber, pitch);
+  const narrowest = fNumberForRadius(0.5, lensFNumber, pitch);
+  const stops = (n: number) => 2 * Math.log2(n);
+  const fromStops = (s: number) => 2 ** (s / 2);
+  const aperture = slider("Aperture", {
+    min: stops(widest),
+    max: stops(narrowest),
+    step: 0.01,
+    value: stops(2.8),
+    format: (s) => formatFNumber(fromStops(s)),
+    change: render,
+  });
+  const fNumber = () => fromStops(aperture.value());
+
+  const focus = slider("Focus (near ↔ far)", {
+    min: -2,
+    max: 2,
+    step: 0.02,
+    value: 0,
+    format: (v) => v.toFixed(2),
+    change: render,
+  });
+  const exposure = slider("Exposure", {
+    min: -3,
+    max: 3,
+    step: 0.05,
+    value: 0,
+    format: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)}`,
+    change: render,
+  });
+  const toneSlider = (label: string) =>
+    slider(label, { min: -100, max: 100, step: 1, value: 0, format: (v) => `${v > 0 ? "+" : ""}${v}`, change: render });
+  const contrast = toneSlider("Contrast");
+  const highlights = toneSlider("Highlights");
+  const shadows = toneSlider("Shadows");
+  const whites = toneSlider("Whites");
+  const blacks = toneSlider("Blacks");
+
+  const reset = el("button", "Reset");
+  reset.addEventListener("click", () => {
+    [focus, aperture, exposure, contrast, highlights, shadows, whites, blacks].forEach((s) => s.reset());
+    center = [0, 0];
+    render();
+  });
+
   const move = (e: PointerEvent) => {
-    const box = canvas.getBoundingClientRect();
-    let x = -((e.clientX - box.left) / box.width - 0.5) * 2 * VIEW_RADIUS;
-    let y = -((e.clientY - box.top) / box.height - 0.5) * 2 * VIEW_RADIUS;
+    // drag the scene: the foreground follows the pointer, like turning an object
+    const [px, py] = pointInPicture(canvas, e);
+    let x = -(px - 0.5) * 2 * VIEW_RADIUS;
+    let y = -(py - 0.5) * 2 * VIEW_RADIUS;
     const over = Math.hypot(x, y) / (VIEW_RADIUS - 1);
     if (over > 1) [x, y] = [x / over, y / over];
     center = [x, y];
@@ -51,29 +112,29 @@ export async function refocusPanel(sensor: GPUTexture, lattice: Lattice, name: s
     render();
   });
 
-  const save = el("button", "Save PNG");
+  const save = el("button", "Export PNG");
   save.addEventListener("click", () => {
     render(); // the canvas is only readable in the same task as a draw
     canvas.toBlob((blob) => {
       if (!blob) return;
       const link = el("a");
       link.href = URL.createObjectURL(blob);
-      link.download = `${name.replace(/\.lfr$/i, "")}-focus${focus.value()}.png`;
+      const stem = name.replace(/\.lfr$/i, "");
+      link.download = `${stem}-${formatFNumber(fNumber()).replace("/", "")}-focus${focus.value()}.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
   });
   render();
 
-  const node = el("div");
-  node.append(
-    el("h3", "Refocus"),
-    el("p", "Drag the picture to look around; double-click to recenter. Focus runs from near (left) to far (right), and a wide aperture blurs more."),
-    canvas,
-    focus.node,
-    aperture.node,
-    exposure.node,
-    save,
+  const buttons = el("div");
+  buttons.className = "buttons";
+  buttons.append(reset, save);
+  const controls = el("div");
+  controls.append(
+    group("Lens", focus.node, aperture.node),
+    group("Light", exposure.node, contrast.node, highlights.node, shadows.node, whites.node, blacks.node),
+    buttons,
   );
-  return { node, destroy: () => views.destroy() };
+  return { label: "Photo", stage: canvas, controls, show: render, destroy: () => views.destroy() };
 }
