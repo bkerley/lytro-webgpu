@@ -4,6 +4,8 @@ services:
     init: true
     ports:
       - "127.0.0.1:5173:5173"
+    environment:
+      - LYTRO_DEV_DATA
     volumes:
       - .:/app
       - node_modules:/app/node_modules

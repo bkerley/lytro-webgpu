@@ -6,3 +6,6 @@ canvas { width: 22rem; image-rendering: pixelated; }
 input[type="range"] { width: 44rem; max-width: 100%; }
 dt { font-weight: 600; }
 footer { margin-top: 3rem; font-size: 0.85rem; }
+canvas.sensor { width: 100%; image-rendering: auto; cursor: zoom-in; }
+.control { display: flex; gap: 0.75rem; align-items: center; }
+.control input[type="range"] { width: 20rem; }

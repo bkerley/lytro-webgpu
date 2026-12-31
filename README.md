@@ -17,7 +17,7 @@ and point `LYTRO_DATA` at them. Don't commit camera files.
 - [x] Docker tooling
 - [x] Open `.LFP`/`.LFR`: metadata, thumbnail, Lytro's focal stack and depth map
 - [x] Match a shot to its white image in a `caldata-*.tar`
-- [ ] Show the white image and the developed raw on the GPU
+- [x] Show the white image and the developed raw on the GPU
 - [ ] Microlens grid fit and light field decode (Rust/WASM + WebGPU)
 - [ ] Refocus, aperture and viewpoint controls, export
 

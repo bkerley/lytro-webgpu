@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { unpack10 } from "../src/gpu/params";
 import { findWhiteImage, readCalibration } from "../src/lfp/calibration";
 import { readContainer } from "../src/lfp/container";
 import { readPicture } from "../src/lfp/picture";
@@ -85,5 +86,12 @@ describe("calibration", () => {
 
   it("rejects junk", async () => {
     await expect(indexTar(new Blob(["x".repeat(2048)]))).rejects.toThrow("Not a tar");
+  });
+});
+
+describe("10-bit unpacking", () => {
+  it("takes four high bytes then their low bits", () => {
+    const bytes = new Uint8Array([0xff, 0x00, 0x80, 0x01, 0b11_10_01_00]);
+    expect([0, 1, 2, 3].map((i) => unpack10(bytes, i))).toEqual([1020, 1, 514, 7]);
   });
 });

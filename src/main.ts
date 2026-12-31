@@ -2,6 +2,8 @@ import licenseUrl from "../LICENSE?url&no-inline";
 import "./style.css";
 import { findWhiteImage, readCalibration, type Calibration } from "./lfp/calibration";
 import { readPicture, type DepthMap, type FocalImage, type Picture } from "./lfp/picture";
+import { sensorPanel } from "./sensor-panel";
+import { el } from "./ui";
 
 const byId = (id: string) => document.getElementById(id)!;
 const status = byId("status");
@@ -11,13 +13,6 @@ let calibration: Calibration | undefined;
 let picture: Picture | undefined;
 let pictureName = "";
 let urls: string[] = [];
-
-// textContent only: everything in these files is untrusted
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = ""): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  return node;
-}
 
 function objectUrl(blob: Blob): string {
   const url = URL.createObjectURL(blob);
@@ -96,12 +91,36 @@ function calibrationStatus(): string {
   return white ? `${loaded} This photo uses white image ${white.name}.` : `${loaded} It has no match for this photo.`;
 }
 
+let panel: { node: HTMLElement; destroy(): void } | undefined;
+let generation = 0;
+
+/** GPU work for a shot that has both its raw data and its white image. */
+async function process(): Promise<void> {
+  const mine = ++generation;
+  if (!picture?.raw || !picture.geometryRef || !calibration) return;
+  if (picture.serialNumber && calibration.serialNumber && picture.serialNumber !== calibration.serialNumber) return;
+  const white = findWhiteImage(calibration, picture.geometryRef);
+  if (!white) return;
+  status.textContent = "Developing on the GPU…";
+  try {
+    const next = await sensorPanel(picture, white);
+    if (mine !== generation) return next.destroy();
+    panel = next;
+    byId("picture").append(next.node);
+    status.textContent = "";
+  } catch (error) {
+    if (mine === generation) status.textContent = error instanceof Error ? error.message : String(error);
+  }
+}
+
 function render(): void {
   byId("calibration").replaceChildren(el("p", calibrationStatus()));
   const section = byId("picture");
   urls.forEach((u) => URL.revokeObjectURL(u));
   urls = [];
   section.replaceChildren();
+  panel?.destroy();
+  panel = undefined;
   if (!picture) return;
 
   section.append(el("h2", pictureName), describe(picture));
@@ -127,6 +146,7 @@ async function open(files: Iterable<File>): Promise<void> {
   }
   status.textContent = problems.join(" · ");
   render();
+  await process();
 }
 
 const input = byId("files") as HTMLInputElement;
