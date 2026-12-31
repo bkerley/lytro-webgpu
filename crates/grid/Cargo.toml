@@ -1,0 +1,12 @@
+[package]
+name = "grid"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Fits the hexagonal microlens lattice to a Lytro white image"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
