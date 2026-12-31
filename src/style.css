@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+body { max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+body.dragging { outline: 3px dashed; outline-offset: -0.5rem; }
+img, canvas { max-width: 100%; height: auto; }
+canvas { width: 22rem; image-rendering: pixelated; }
+input[type="range"] { width: 44rem; max-width: 100%; }
+dt { font-weight: 600; }
+footer { margin-top: 3rem; font-size: 0.85rem; }

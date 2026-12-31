@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Files stay in the browser: nothing may be sent to another origin. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <title>lytro-webgpu</title>
+  </head>
+  <body>
+    <header>
+      <h1>lytro-webgpu</h1>
+      <p>
+        Drop an .LFP or .LFR photo, and your caldata .tar, anywhere on this page.
+        Files are read in your browser and never uploaded.
+      </p>
+      <input id="files" type="file" multiple accept=".lfp,.lfr,.tar" />
+    </header>
+    <p id="status" role="status"></p>
+    <section id="calibration"></section>
+    <section id="picture"></section>
+    <footer>
+      Free software under the GNU AGPL, version 3 or later.
+      <a id="license">License</a>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
