@@ -1,5 +1,7 @@
 import licenseUrl from "../LICENSE?url&no-inline";
 import "./style.css";
+import { fitLattice, latticeSeed } from "./grid";
+import { refocusPanel } from "./refocus-panel";
 import { findWhiteImage, readCalibration, type Calibration } from "./lfp/calibration";
 import { readPicture, type DepthMap, type FocalImage, type Picture } from "./lfp/picture";
 import { sensorPanel } from "./sensor-panel";
@@ -91,25 +93,43 @@ function calibrationStatus(): string {
   return white ? `${loaded} This photo uses white image ${white.name}.` : `${loaded} It has no match for this photo.`;
 }
 
-let panel: { node: HTMLElement; destroy(): void } | undefined;
+let panels: { destroy(): void }[] = [];
 let generation = 0;
 
 /** GPU work for a shot that has both its raw data and its white image. */
 async function process(): Promise<void> {
   const mine = ++generation;
-  if (!picture?.raw || !picture.geometryRef || !calibration) return;
-  if (picture.serialNumber && calibration.serialNumber && picture.serialNumber !== calibration.serialNumber) return;
-  const white = findWhiteImage(calibration, picture.geometryRef);
+  const shot = picture;
+  if (!shot?.raw || !shot.geometryRef || !calibration) return;
+  if (shot.serialNumber && calibration.serialNumber && shot.serialNumber !== calibration.serialNumber) return;
+  const white = findWhiteImage(calibration, shot.geometryRef);
   if (!white) return;
-  status.textContent = "Developing on the GPU…";
+  const stale = () => mine !== generation;
   try {
-    const next = await sensorPanel(picture, white);
-    if (mine !== generation) return next.destroy();
-    panel = next;
-    byId("picture").append(next.node);
+    status.textContent = "Developing on the GPU…";
+    const sensor = await sensorPanel(shot, white);
+    if (stale()) return sensor.destroy();
+    panels.push(sensor);
+    byId("picture").append(sensor.node);
+
+    status.textContent = "Finding the microlens grid…";
+    const { width, height } = shot.metadata.image;
+    const lattice = await fitLattice({
+      white: await white.raw.arrayBuffer(),
+      width,
+      height,
+      ...latticeSeed(shot.metadata),
+    });
+    if (stale()) return;
+
+    status.textContent = "Decoding the light field…";
+    const refocus = await refocusPanel(sensor.texture, lattice, pictureName);
+    if (stale()) return refocus.destroy();
+    panels.push(refocus);
+    sensor.node.before(refocus.node);
     status.textContent = "";
   } catch (error) {
-    if (mine === generation) status.textContent = error instanceof Error ? error.message : String(error);
+    if (!stale()) status.textContent = error instanceof Error ? error.message : String(error);
   }
 }
 
@@ -119,8 +139,8 @@ function render(): void {
   urls.forEach((u) => URL.revokeObjectURL(u));
   urls = [];
   section.replaceChildren();
-  panel?.destroy();
-  panel = undefined;
+  panels.forEach((p) => p.destroy());
+  panels = [];
   if (!picture) return;
 
   section.append(el("h2", pictureName), describe(picture));

@@ -8,7 +8,7 @@ import type { WhiteImage } from "./lfp/calibration";
 import type { Picture } from "./lfp/picture";
 import { el, slider } from "./ui";
 
-export async function sensorPanel(picture: Picture, white: WhiteImage): Promise<{ node: HTMLElement; destroy(): void }> {
+export async function sensorPanel(picture: Picture, white: WhiteImage) {
   const device = await gpuDevice();
   const [shot, lens] = await Promise.all([picture.raw!.arrayBuffer(), white.raw.arrayBuffer()]);
   const params = rawParams(picture.metadata);
@@ -61,7 +61,7 @@ export async function sensorPanel(picture: Picture, white: WhiteImage): Promise<
     exposure.node,
     toggleLabel,
   );
-  return { node, destroy: () => (developed.destroy(), flatWhite?.destroy()) };
+  return { node, texture: developed, destroy: () => (developed.destroy(), flatWhite?.destroy()) };
 }
 
 function neutral(p: ReturnType<typeof rawParams>) {
