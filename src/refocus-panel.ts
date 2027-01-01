@@ -141,7 +141,7 @@ export async function refocusPanel(
   };
   // what a pointer on the picture does
   const tools = {
-    focus: ["Focus", "Click a spot to focus on it"],
+    focus: ["Focus", "Click or drag to focus on what's under the pointer"],
     reframe: ["Reframe", "Drag to look around · double-click here or on the button to recenter"],
     tilt: ["Tilt", "Drag from one subject to another · double-click here or on the button to level"],
     inspect: ["Inspect", "Point at the picture to read a pixel"],
@@ -168,6 +168,24 @@ export async function refocusPanel(
     tilt = { gradient: tilt.gradient, pivot: point };
     focus.set(slope);
     render();
+  };
+  // While dragging, measure one spot at a time and then go straight to wherever
+  // the pointer has got to. Starting one per movement would finish none in time.
+  let wanted: [number, number] | undefined;
+  let following = false;
+  const follow = async (point: [number, number]) => {
+    wanted = point;
+    if (following) return;
+    following = true;
+    try {
+      while (wanted && !destroyed) {
+        const next = wanted;
+        wanted = undefined;
+        await focusOn(next);
+      }
+    } finally {
+      following = false;
+    }
   };
   const tiltBetween = async (a: [number, number], b: [number, number]) => {
     const mine = ++asked;
@@ -237,7 +255,7 @@ export async function refocusPanel(
     for (const button of choices.children) {
       button.setAttribute("aria-pressed", String((button as HTMLElement).dataset.tool === next));
     }
-    dragStart = undefined;
+    dragStart = wanted = undefined;
     showLine();
     stopInspecting();
   };
@@ -256,7 +274,7 @@ export async function refocusPanel(
     if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     if (tool === "reframe") move(e);
-    else if (tool === "focus") void focusOn(pixelAt(e));
+    else if (tool === "focus") void follow(pixelAt(e));
     else if (tool === "tilt") dragStart = pixelAt(e);
     else {
       under = pixelAt(e);
@@ -266,6 +284,7 @@ export async function refocusPanel(
   canvas.addEventListener("pointermove", (e) => {
     const held = canvas.hasPointerCapture(e.pointerId);
     if (tool === "reframe" && held) move(e);
+    else if (tool === "focus" && held) void follow(pixelAt(e));
     else if (tool === "tilt" && held) showLine(dragStart, pixelAt(e));
     else if (tool === "inspect") {
       under = pixelAt(e);
