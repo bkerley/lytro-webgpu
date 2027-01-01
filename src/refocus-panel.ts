@@ -169,31 +169,39 @@ export async function refocusPanel(
     focus.set(slope);
     render();
   };
-  // While dragging, measure one spot at a time and then go straight to wherever
-  // the pointer has got to. Starting one per movement would finish none in time.
-  let wanted: [number, number] | undefined;
+  // While dragging, do one measurement at a time and then go straight to the
+  // newest. Starting one per movement would finish none in time.
+  let wanted: (() => Promise<void>) | undefined;
   let following = false;
-  const follow = async (point: [number, number]) => {
-    wanted = point;
+  const follow = async (job: () => Promise<void>) => {
+    wanted = job;
     if (following) return;
     following = true;
     try {
       while (wanted && !destroyed) {
         const next = wanted;
         wanted = undefined;
-        await focusOn(next);
+        await next();
       }
     } finally {
       following = false;
     }
   };
-  const tiltBetween = async (a: [number, number], b: [number, number]) => {
-    const mine = ++asked;
-    const [atA, atB] = await Promise.all([measure(a), measure(b)]);
-    if (mine !== asked || destroyed) return;
-    tilt = tiltThrough(a, atA, b, atB);
-    focus.set(atA);
-    render();
+  // the slope where a tilt drag began, measured once, before the picture changes
+  let atStart: Promise<number> | undefined;
+  const tiltTo = (end: [number, number]) => {
+    const a = dragStart;
+    const measured = atStart;
+    // too short a drag would make a wild tilt out of a little measuring error
+    if (!a || !measured || Math.hypot(end[0] - a[0], end[1] - a[1]) <= canvas.width / 25) return;
+    void follow(async () => {
+      const mine = ++asked;
+      const [atA, atB] = await Promise.all([measured, measure(end)]);
+      if (mine !== asked || destroyed) return;
+      tilt = tiltThrough(a, atA, end, atB);
+      focus.set(atA);
+      render();
+    });
   };
 
   const svg = (tag: string, attributes: Record<string, string | number> = {}) => {
@@ -274,8 +282,13 @@ export async function refocusPanel(
     if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     if (tool === "reframe") move(e);
-    else if (tool === "focus") void follow(pixelAt(e));
-    else if (tool === "tilt") dragStart = pixelAt(e);
+    else if (tool === "focus") {
+      const point = pixelAt(e);
+      void follow(() => focusOn(point));
+    } else if (tool === "tilt") {
+      dragStart = pixelAt(e);
+      atStart = measure(dragStart);
+    }
     else {
       under = pixelAt(e);
       inspect();
@@ -284,8 +297,14 @@ export async function refocusPanel(
   canvas.addEventListener("pointermove", (e) => {
     const held = canvas.hasPointerCapture(e.pointerId);
     if (tool === "reframe" && held) move(e);
-    else if (tool === "focus" && held) void follow(pixelAt(e));
-    else if (tool === "tilt" && held) showLine(dragStart, pixelAt(e));
+    else if (tool === "focus" && held) {
+      const point = pixelAt(e);
+      void follow(() => focusOn(point));
+    } else if (tool === "tilt" && held) {
+      const end = pixelAt(e);
+      showLine(dragStart, end);
+      tiltTo(end);
+    }
     else if (tool === "inspect") {
       under = pixelAt(e);
       inspect();
@@ -293,11 +312,7 @@ export async function refocusPanel(
   });
   canvas.addEventListener("pointerup", (e) => {
     if (tool !== "tilt" || !dragStart) return;
-    const end = pixelAt(e);
-    // too short a drag would make a wild tilt out of a little measuring error
-    if (Math.hypot(end[0] - dragStart[0], end[1] - dragStart[1]) > canvas.width / 25) {
-      void tiltBetween(dragStart, end);
-    }
+    tiltTo(pixelAt(e));
     dragStart = undefined;
     showLine();
   });
