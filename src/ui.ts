@@ -1,3 +1,5 @@
+import type { Timings } from "./timings";
+
 // textContent only: everything shown from files is untrusted
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = ""): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -12,8 +14,12 @@ export interface Panel {
   stage: HTMLElement;
   /** goes in the sidebar */
   controls: HTMLElement;
+  /** sits between the file well and the tabs */
+  tools?: HTMLElement;
   /** sits above the controls */
   histogram?: HTMLElement;
+  /** slower work to start once the panel is up */
+  background?(timed: Timings): Promise<void>;
   /** redraw after being hidden */
   show?(): void;
   destroy(): void;
@@ -50,7 +56,7 @@ export function slider(label: string, { min, max, step, value, format = String, 
   const node = el("div");
   node.className = "slider";
   node.append(el("span", label), output, input);
-  return { node, value: () => Number(input.value), reset: () => set(value) };
+  return { node, value: () => Number(input.value), set, reset: () => set(value) };
 }
 
 export function group(title: string, ...children: HTMLElement[]): HTMLElement {

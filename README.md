@@ -30,7 +30,10 @@ once the repository's Pages source is set to GitHub Actions.
 - [x] Refocus, f-number aperture and viewpoint controls, PNG export
 - [x] Exposure, contrast, highlights, shadows, whites and blacks
 - [x] Hot pixel correction, from the list in the caldata
-- [ ] Depth maps, batch processing, lens aberration correction
+- [x] Click to focus, drag to tilt the focal plane, and inspect pixels
+- [x] Depth map, measured in the background
+- [x] 3D point cloud of the depth, showing the focal plane
+- [ ] Batch processing, lens aberration correction
 
 Original (first generation) Lytro files are not supported.
 

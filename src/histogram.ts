@@ -21,13 +21,10 @@ export function histogram() {
   const sample = el("canvas");
   const pixels = sample.getContext("2d", { willReadFrequently: true })!;
 
-  /** `source` must have been drawn in the current task if it is a WebGPU canvas. */
-  const update = (source: HTMLCanvasElement) => {
-    sample.width = source.width >> 1;
-    sample.height = source.height >> 1;
-    pixels.imageSmoothingEnabled = false; // averaging would narrow the spread
-    pixels.drawImage(source, 0, 0, sample.width, sample.height);
-    const counts = countLevels(pixels.getImageData(0, 0, sample.width, sample.height).data);
+  let counts: Uint32Array[] = [];
+  let marked: ArrayLike<number> | undefined;
+
+  const plotAll = () => {
     // scale to the tallest bar that isn't clipping, so a spike at either end
     // doesn't flatten everything else
     const peak = Math.max(1, ...counts.flatMap((c) => [...c.subarray(1, 255)]));
@@ -42,6 +39,31 @@ export function histogram() {
       plot.lineTo(node.width, node.height);
       plot.fill();
     });
+    if (!marked) return;
+    plot.globalCompositeOperation = "source-over";
+    ["#ff6961", "#5ee07a", "#6ea8ff"].forEach((color, c) => {
+      const x = Math.min(node.width - 2, Math.max(0, marked![c]! - 1));
+      plot.fillStyle = "#ffffff30";
+      plot.fillRect(x - 3, 0, 8, node.height);
+      plot.fillStyle = color;
+      plot.fillRect(x, 0, 2, node.height);
+    });
   };
-  return { node, update };
+
+  /** Shows where one pixel's red, green and blue fall, until called with nothing. */
+  const mark = (rgb?: ArrayLike<number>) => {
+    marked = rgb;
+    plotAll();
+  };
+
+  /** `source` must have been drawn in the current task if it is a WebGPU canvas. */
+  const update = (source: HTMLCanvasElement) => {
+    sample.width = source.width >> 1;
+    sample.height = source.height >> 1;
+    pixels.imageSmoothingEnabled = false; // averaging would narrow the spread
+    pixels.drawImage(source, 0, 0, sample.width, sample.height);
+    counts = countLevels(pixels.getImageData(0, 0, sample.width, sample.height).data);
+    plotAll();
+  };
+  return { node, update, mark };
 }

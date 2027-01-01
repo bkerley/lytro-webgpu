@@ -16,3 +16,11 @@ export function fNumberForRadius(radius: number, lensFNumber: number, pitch: num
 export function formatFNumber(n: number): string {
   return `f/${n < 10 ? n.toFixed(1) : Math.round(n)}`;
 }
+
+/**
+ * How far in slope from the focal plane still looks sharp: where the views of a
+ * point spread over no more than an output pixel.
+ */
+export function focusHalfWidth(radius: number): number {
+  return 1 / (2 * radius);
+}

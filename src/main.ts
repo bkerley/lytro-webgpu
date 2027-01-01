@@ -34,6 +34,7 @@ function layout(): void {
     if (panel) panel.stage.hidden = panel !== shown;
   }
   byId("photo").hidden = tab !== "photo";
+  byId("tools").hidden = tab !== "photo";
   byId("about").hidden = tab !== "info";
   byId("photo-tab").setAttribute("aria-pressed", String(tab === "photo"));
   byId("info-tab").setAttribute("aria-pressed", String(tab === "info"));
@@ -61,6 +62,7 @@ function setPanels(next: Panel | undefined, rest: Panel[]): void {
   const all = next ? [next, ...rest] : [];
   stage.replaceChildren(...all.map((p) => p.stage));
   byId("controls").replaceChildren(...(next ? [next.controls] : []));
+  byId("tools").replaceChildren(...(next?.tools ? [next.tools] : []));
   byId("histogram").replaceChildren(...(next?.histogram ? [next.histogram] : []));
   layout();
 }
@@ -157,6 +159,7 @@ async function process(timed: Timings): Promise<void> {
     if (stale()) return refocus.destroy();
     setPanels(refocus, [sensor, ...previews]);
     status.textContent = "";
+    void refocus.background?.(timed);
   } catch (error) {
     if (!stale()) status.textContent = error instanceof Error ? error.message : String(error);
   }
