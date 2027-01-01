@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { LEVEL, slopeAt, tiltThrough } from "../src/tilt";
+import { LEVEL, slopeAt, tiltThrough, under } from "../src/tilt";
 
 describe("tilted focus", () => {
+  it("finds what is under the pointer from off center", () => {
+    expect(under([100, 50], [3, 0], 0.5, 0.5)).toEqual([100, 50]);
+    expect(under([100, 50], [3, -2], 1, -1)).toEqual([106, 46]);
+    expect(under([100, 50], [0, 0], 2, -2)).toEqual([100, 50]);
+  });
+
   it("passes through both points", () => {
     const tilt = tiltThrough([100, 50], -0.4, [400, 250], 0.8);
     expect(slopeAt(tilt, -0.4, [100, 50])).toBeCloseTo(-0.4);

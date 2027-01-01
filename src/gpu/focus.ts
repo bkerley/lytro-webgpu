@@ -1,3 +1,4 @@
+import { under } from "../tilt";
 import { uniform } from "./device";
 import focusCode from "./focus.wgsl?raw";
 
@@ -20,10 +21,9 @@ export function focusFinder(
   const array = views.createView({ dimension: "2d-array" });
   const count = Math.round((highest - lowest) / step) + 1;
 
-  return async (point: [number, number], center: [number, number], slope: number): Promise<number> => {
-    // what is under the pointer sits here in the middle view
-    const middle = [point[0] + slope * center[0], point[1] + slope * center[1]];
-    const params = uniform(device, new Float32Array([...middle, ...center, lowest, step, viewRadius, 0]).buffer);
+  /** the best slope for the patch of the scene around `middle` in the middle view */
+  const search = async (middle: [number, number]): Promise<number> => {
+    const params = uniform(device, new Float32Array([...middle, lowest, step, viewRadius, 0]).buffer);
     const size = count * 4;
     const cost = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const readable = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
@@ -51,5 +51,23 @@ export function focusFinder(
     } finally {
       [params, cost, readable].forEach((b) => b.destroy());
     }
+  };
+
+  /*
+   * Seen from off center, which part of the scene is under the pointer depends
+   * on how far away it is. So guess, search there, and look again from what was
+   * found, until the patch stops moving.
+   */
+  return async (point: [number, number], center: [number, number], slope: number): Promise<number> => {
+    let found = slope;
+    let moved = Infinity;
+    for (let round = 0; round < 5 && moved >= 1; round++) {
+      const next = await search(under(point, center, slope, found));
+      moved = Math.abs(next - found) * Math.hypot(...center);
+      // the first guess was only the focus on screen, so it always gets checked
+      if (round === 0 && center.some((c) => c !== 0)) moved = Infinity;
+      found = next;
+    }
+    return found;
   };
 }

@@ -23,3 +23,16 @@ export function tiltThrough(a: [number, number], atA: number, b: [number, number
   const k = (atB - atA) / (x * x + y * y || 1);
   return { gradient: [k * x, k * y], pivot: a };
 }
+
+/**
+ * Where in the middle view the thing shown at `point` is, when the picture is
+ * seen from `center`, focused at `slope`, and the thing is `depth` away.
+ */
+export function under(
+  point: [number, number],
+  center: [number, number],
+  slope: number,
+  depth: number,
+): [number, number] {
+  return [point[0] + (slope - depth) * center[0], point[1] + (slope - depth) * center[1]];
+}

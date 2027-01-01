@@ -2,7 +2,6 @@
 // slope where they agree best is the one that brings the patch into focus.
 struct Params {
   point: vec2f,  // patch middle, in output pixels, as seen through view (0, 0)
-  center: vec2f, // viewpoint the picture is being shown from
   lowest: f32,   // first slope tried
   step: f32,
   view_radius: f32,
@@ -34,7 +33,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
           let view = vec2f(f32(u), f32(v));
           if (length(view) > NEAR) { continue; }
           let layer = (v + r) * (2 * r + 1) + (u + r);
-          let uv = (pixel + slope * (view - p.center)) / size;
+          let uv = (pixel + slope * view) / size;
           // square root, so shadows count about as much as they look
           let c = sqrt(max(textureSampleLevel(views, linear, uv, layer, 0.0).rgb, vec3f(0.0)));
           sum += c;
