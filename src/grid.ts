@@ -19,8 +19,7 @@ export function fitLattice(request: GridRequest): Promise<Lattice> {
   return new Promise<Lattice>((resolve, reject) => {
     worker.onmessage = ({ data }) => {
       if (data.error) return reject(new Error(data.error));
-      const [ox, oy, ax, ay, bx, by, rms] = data.fit as Float64Array;
-      resolve({ origin: [ox!, oy!], a: [ax!, ay!], b: [bx!, by!], rms: rms! });
+      resolve(data.fit as Lattice);
     };
     worker.onerror = (e) => reject(new Error(e.message || "The grid worker failed to start"));
     worker.postMessage(request, [request.white]);

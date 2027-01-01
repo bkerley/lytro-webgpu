@@ -1,6 +1,5 @@
 node_modules/
 dist/
-target/
 .env
 .DS_Store
 # camera files hold serial numbers and are huge: never commit them
@@ -9,4 +8,3 @@ data/
 *.[lL][fF][rR]
 *.[tT][aA][rR]
 *.[rR][aA][wW]
-src/wasm/

@@ -7,9 +7,7 @@ Open Lytro Illum light field photos in the browser. Files never leave your machi
 then open <http://localhost:5173>.
 
 The page reloads itself on TypeScript, CSS, HTML and shader changes (you will
-need to drop your files again). After editing Rust, rebuild the WASM:
-
-    docker compose exec dev npm run wasm
+need to drop your files again).
 
     docker compose run --rm dev npm test
     docker compose run --rm dev npm run typecheck
@@ -23,7 +21,7 @@ and point `LYTRO_DATA` at them. Don't commit camera files.
 - [x] Open `.LFP`/`.LFR`: metadata, thumbnail, Lytro's focal stack and depth map
 - [x] Match a shot to its white image in a `caldata-*.tar`
 - [x] Show the white image and the developed raw on the GPU
-- [x] Microlens grid fit (Rust/WASM) and light field decode (WebGPU)
+- [x] Microlens grid fit (in a worker) and light field decode (WebGPU)
 - [x] Refocus, f-number aperture and viewpoint controls, PNG export
 - [x] Exposure, contrast, highlights, shadows, whites and blacks
 - [x] Hot pixel correction, from the list in the caldata

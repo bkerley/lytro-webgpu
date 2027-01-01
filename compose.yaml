@@ -9,14 +9,8 @@ services:
     volumes:
       - .:/app
       - node_modules:/app/node_modules
-      - cargo-registry:/usr/local/cargo/registry
-      - cargo-target:/target
-      - tool-cache:/root/.cache
       # Optional real files for tests, never copied into the image.
       - ${LYTRO_DATA:-./data}:/data:ro
 
 volumes:
   node_modules:
-  cargo-registry:
-  cargo-target:
-  tool-cache:
