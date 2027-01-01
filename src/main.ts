@@ -1,5 +1,5 @@
 import licenseUrl from "../LICENSE?url&no-inline";
-import { fitLattice, latticeSeed } from "./grid";
+import { fitLattice, latticeSeed, type Lattice } from "./grid";
 import { findWhiteImage, readCalibration, type Calibration, type WhiteImage } from "./lfp/calibration";
 import { readPicture, type Picture } from "./lfp/picture";
 import { previewPanels } from "./preview-panels";
@@ -17,6 +17,8 @@ let calibration: Calibration | undefined;
 let picture: Picture | undefined;
 let pictureName = "";
 let generation = 0;
+/** Fitted grids by calibration hash, so shots sharing a white image fit once. */
+const lattices = new Map<string, Lattice>();
 
 /** The photograph, and other things that can be looked at from the Info tab. */
 let photo: Panel | undefined;
@@ -130,14 +132,18 @@ async function process(): Promise<void> {
     const previews = photo ? [photo, ...others] : [];
     setPanels(photo ?? sensor, photo ? [...others, sensor] : []);
 
-    status.textContent = "Finding the microlens grid…";
-    const { width, height } = shot.metadata.image;
-    const lattice = await fitLattice({
-      white: await white.raw.arrayBuffer(),
-      width,
-      height,
-      ...latticeSeed(shot.metadata),
-    });
+    let lattice = lattices.get(shot.geometryRef!);
+    if (!lattice) {
+      status.textContent = "Finding the microlens grid…";
+      const { width, height } = shot.metadata.image;
+      lattice = await fitLattice({
+        white: await white.raw.arrayBuffer(),
+        width,
+        height,
+        ...latticeSeed(shot.metadata),
+      });
+      lattices.set(shot.geometryRef!, lattice);
+    }
     if (stale()) return;
 
     status.textContent = "Decoding the light field…";
