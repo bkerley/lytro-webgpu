@@ -15,6 +15,11 @@ need to drop your files again).
 To run the tests against your own files too, copy `.env.example` to `.env`
 and point `LYTRO_DATA` at them. Don't commit camera files.
 
+## Deploying
+
+Pushing to `main` publishes to GitHub Pages (`.github/workflows/pages.yml`),
+once the repository's Pages source is set to GitHub Actions.
+
 ## Status
 
 - [x] Docker tooling
