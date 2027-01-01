@@ -142,8 +142,8 @@ export async function refocusPanel(
   // what a pointer on the picture does
   const tools = {
     focus: ["Focus", "Click a spot to focus on it"],
-    reframe: ["Reframe", "Drag to look around · double-click to recenter"],
-    tilt: ["Tilt", "Drag from one subject to another · double-click to level"],
+    reframe: ["Reframe", "Drag to look around · double-click here or on the button to recenter"],
+    tilt: ["Tilt", "Drag from one subject to another · double-click here or on the button to level"],
     inspect: ["Inspect", "Point at the picture to read a pixel"],
   } as const;
   type Tool = keyof typeof tools;
@@ -216,6 +216,16 @@ export async function refocusPanel(
     readout.textContent = tools[tool][1];
   };
 
+  /** undoes what a tool has done to the picture, if it does anything */
+  const undo = (name: Tool) => {
+    if (name === "reframe") center = [0, 0];
+    else if (name === "tilt") {
+      tilt = LEVEL;
+      asked++; // a measurement on its way would tilt it again
+    } else return;
+    render();
+  };
+
   const choices = el("div");
   choices.className = "choices";
   choices.setAttribute("role", "toolbar");
@@ -235,6 +245,7 @@ export async function refocusPanel(
     const button = el("button", tools[name][0]);
     button.dataset.tool = name;
     button.addEventListener("click", () => choose(name));
+    button.addEventListener("dblclick", () => undo(name));
     choices.append(button);
   }
   const toolbar = el("div");
@@ -278,14 +289,7 @@ export async function refocusPanel(
   canvas.addEventListener("pointerleave", () => {
     if (tool === "inspect") stopInspecting();
   });
-  canvas.addEventListener("dblclick", () => {
-    if (tool === "reframe") center = [0, 0];
-    else if (tool === "tilt") {
-      tilt = LEVEL;
-      asked++;
-    } else return;
-    render();
-  });
+  canvas.addEventListener("dblclick", () => undo(tool));
 
   const save = el("button", "Export PNG");
   save.addEventListener("click", () => {
