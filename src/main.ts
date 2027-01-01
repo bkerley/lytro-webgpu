@@ -1,4 +1,5 @@
 import licenseUrl from "../LICENSE?url&no-inline";
+import { gpuDevice } from "./gpu/device";
 import { fitLattice, latticeSeed, type Lattice } from "./grid";
 import { findWhiteImage, readCalibration, type Calibration, type WhiteImage } from "./lfp/calibration";
 import { readPicture, type Picture } from "./lfp/picture";
@@ -6,6 +7,7 @@ import { previewPanels } from "./preview-panels";
 import { refocusPanel } from "./refocus-panel";
 import { sensorPanel } from "./sensor-panel";
 import "./style.css";
+import { timings, type Timings } from "./timings";
 import { el, type Panel } from "./ui";
 
 const byId = (id: string) => document.getElementById(id)!;
@@ -116,7 +118,7 @@ function render(): void {
 }
 
 /** GPU work for a shot that has both its raw data and its white image. */
-async function process(): Promise<void> {
+async function process(timed: Timings): Promise<void> {
   const mine = ++generation;
   const shot = picture;
   if (!shot) return;
@@ -126,7 +128,7 @@ async function process(): Promise<void> {
   const stale = () => mine !== generation;
   try {
     status.textContent = "Developing on the GPU…";
-    const sensor = await sensorPanel(shot, white, calibration!.files.get("HOTPIXEL.BIN"));
+    const sensor = await sensorPanel(shot, white, timed, calibration!.files.get("HOTPIXEL.BIN"));
     if (stale()) return sensor.destroy();
     // Lytro's preview stays as the photo until ours is ready
     const previews = photo ? [photo, ...others] : [];
@@ -136,19 +138,22 @@ async function process(): Promise<void> {
     if (!lattice) {
       status.textContent = "Finding the microlens grid…";
       const { width, height } = shot.metadata.image;
-      lattice = await fitLattice({
-        white: await white.raw.arrayBuffer(),
-        width,
-        height,
-        ...latticeSeed(shot.metadata),
-      });
+      lattice = await timed.time("Find the grid", async () =>
+        fitLattice({ white: await white.raw.arrayBuffer(), width, height, ...latticeSeed(shot.metadata) }),
+      );
       lattices.set(shot.geometryRef!, lattice);
+    } else {
+      timed.note("Find the grid", "cached");
     }
     if (stale()) return;
 
     status.textContent = "Decoding the light field…";
     const lensFNumber = shot.metadata.devices?.lens?.fNumber ?? 2;
-    const refocus = await refocusPanel(sensor.texture, lattice, pictureName, lensFNumber);
+    const refocus = await timed.time("Decode light field (GPU)", async () => {
+      const panel = await refocusPanel(sensor.texture, lattice, pictureName, lensFNumber);
+      await (await gpuDevice()).queue.onSubmittedWorkDone();
+      return panel;
+    });
     if (stale()) return refocus.destroy();
     setPanels(refocus, [sensor, ...previews]);
     status.textContent = "";
@@ -161,12 +166,13 @@ async function open(files: Iterable<File>): Promise<void> {
   const problems: string[] = [];
   generation++; // abandon work on whatever was open before
   status.textContent = "Reading…";
+  const timed = timings(byId("timings"));
   for (const file of files) {
     try {
       if (/\.tar$/i.test(file.name)) {
-        calibration = await readCalibration(file);
+        calibration = await timed.time("Index calibration", () => readCalibration(file));
       } else {
-        picture = await readPicture(file);
+        picture = await timed.time("Open photo", () => readPicture(file));
         pictureName = file.name;
       }
     } catch (error) {
@@ -175,7 +181,7 @@ async function open(files: Iterable<File>): Promise<void> {
   }
   status.textContent = problems.join(" · ");
   render();
-  await process();
+  await process(timed);
 }
 
 const input = byId("files") as HTMLInputElement;

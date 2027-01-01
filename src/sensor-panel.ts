@@ -7,17 +7,24 @@ import viewCode from "./gpu/sensor-view.wgsl?raw";
 import type { WhiteImage } from "./lfp/calibration";
 import { hotPixelMask } from "./lfp/hotpixels";
 import type { Picture } from "./lfp/picture";
+import type { Timings } from "./timings";
 import { el, group, pointInPicture, slider } from "./ui";
 
-export async function sensorPanel(picture: Picture, white: WhiteImage, hotPixels?: Blob) {
+export async function sensorPanel(picture: Picture, white: WhiteImage, { time }: Timings, hotPixels?: Blob) {
   const device = await gpuDevice();
-  const [shot, lens] = await Promise.all([picture.raw!.arrayBuffer(), white.raw.arrayBuffer()]);
+  const [shot, lens] = await time("Read raw and white image", () =>
+    Promise.all([picture.raw!.arrayBuffer(), white.raw.arrayBuffer()]),
+  );
   const params = rawParams(picture.metadata);
   // without a list every bit stays clear and nothing is repaired
   const hot = hotPixels
     ? hotPixelMask(await hotPixels.arrayBuffer(), params.width, params.height)
     : new Uint32Array(Math.ceil((params.width * params.height) / 32));
-  const developed = await develop(device, shot, lens, params, hot);
+  const developed = await time("Develop (GPU)", async () => {
+    const texture = await develop(device, shot, lens, params, hot);
+    await device.queue.onSubmittedWorkDone(); // submitting alone returns early
+    return texture;
+  });
   let flatWhite: GPUTexture | undefined;
 
   const canvas = el("canvas");
