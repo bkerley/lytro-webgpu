@@ -141,8 +141,8 @@ export function fitWhiteImage(
   for (const rings of [8, 8, 24, 72, 216, Infinity, Infinity]) {
     const reach = Math.min(rings * pitch, corner);
     const span = Math.ceil((2 * reach) / pitch) + 2;
-    // a few thousand lenses are plenty
-    const stride = Math.max(1, Math.floor(reach / pitch / 40));
+    // about a thousand lenses are plenty, and each one costs
+    const stride = Math.max(1, Math.ceil(reach / pitch / 20));
     const xs: number[] = [];
     const ys: number[] = [];
     let squared = 0;
