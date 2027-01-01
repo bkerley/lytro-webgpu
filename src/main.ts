@@ -1,6 +1,6 @@
 import licenseUrl from "../LICENSE?url&no-inline";
 import { fitLattice, latticeSeed } from "./grid";
-import { findWhiteImage, readCalibration, type Calibration } from "./lfp/calibration";
+import { findWhiteImage, readCalibration, type Calibration, type WhiteImage } from "./lfp/calibration";
 import { readPicture, type Picture } from "./lfp/picture";
 import { previewPanels } from "./preview-panels";
 import { refocusPanel } from "./refocus-panel";
@@ -11,48 +11,67 @@ import { el, type Panel } from "./ui";
 const byId = (id: string) => document.getElementById(id)!;
 const status = byId("status");
 const stage = byId("stage");
-const tabs = byId("tabs");
-const controls = byId("controls");
 (byId("license") as HTMLAnchorElement).href = licenseUrl;
 
 let calibration: Calibration | undefined;
 let picture: Picture | undefined;
 let pictureName = "";
-let panels: Panel[] = [];
 let generation = 0;
 
-function select(panel: Panel): void {
-  for (const p of panels) {
-    const hidden = p !== panel;
-    p.stage.hidden = hidden;
-    p.controls.hidden = hidden;
-  }
-  [...tabs.children].forEach((tab, i) => tab.setAttribute("aria-pressed", String(panels[i] === panel)));
-  panel.show?.();
-}
+/** The photograph, and other things that can be looked at from the Info tab. */
+let photo: Panel | undefined;
+let others: Panel[] = [];
+let viewing: Panel | undefined;
+let tab: "photo" | "info" = "photo";
 
-/** Keeps the tabs in the order given, and shows `focus` if there is one. */
-function setPanels(next: Panel[], focus = next[0]): void {
-  panels = next;
-  stage.querySelectorAll(":scope > :not(#empty)").forEach((n) => n.remove());
-  stage.append(...panels.map((p) => p.stage));
-  controls.replaceChildren(...panels.map((p) => p.controls));
-  tabs.replaceChildren(
-    ...panels.map((p) => {
-      const tab = el("button", p.label);
-      tab.addEventListener("click", () => select(p));
-      return tab;
+function layout(): void {
+  const shown = tab === "info" ? viewing : photo;
+  for (const panel of [photo, ...others]) {
+    if (panel) panel.stage.hidden = panel !== shown;
+  }
+  byId("photo").hidden = tab !== "photo";
+  byId("about").hidden = tab !== "info";
+  byId("photo-tab").setAttribute("aria-pressed", String(tab === "photo"));
+  byId("info-tab").setAttribute("aria-pressed", String(tab === "info"));
+
+  byId("view-controls").replaceChildren(...(viewing && viewing !== photo ? [viewing.controls] : []));
+  byId("views").hidden = !photo || others.length === 0;
+  byId("view-list").replaceChildren(
+    ...(photo ? [photo, ...others] : []).map((panel) => {
+      const button = el("button", panel.label);
+      button.setAttribute("aria-pressed", String(panel === viewing));
+      button.addEventListener("click", () => {
+        viewing = panel;
+        layout();
+      });
+      return button;
     }),
   );
-  tabs.hidden = panels.length < 2;
-  byId("empty").hidden = panels.length > 0;
-  if (focus) select(focus);
+  shown?.show?.();
+}
+
+function setPanels(next: Panel | undefined, rest: Panel[]): void {
+  viewing = viewing && viewing !== photo && rest.includes(viewing) ? viewing : next;
+  photo = next;
+  others = rest;
+  const all = next ? [next, ...rest] : [];
+  stage.replaceChildren(...all.map((p) => p.stage));
+  byId("controls").replaceChildren(...(next ? [next.controls] : []));
+  byId("histogram").replaceChildren(...(next?.histogram ? [next.histogram] : []));
+  layout();
+}
+
+for (const name of ["photo", "info"] as const) {
+  byId(`${name}-tab`).addEventListener("click", () => {
+    tab = name;
+    layout();
+  });
 }
 
 function describe(p: Picture): HTMLElement[] {
   const m = p.metadata;
-  const list = el("dl");
   const rows: [string, unknown][] = [
+    ["File", pictureName],
     ["Camera", m.camera?.model],
     ["Taken", m.devices?.clock?.zuluTime],
     ["Sensor", m.image && `${m.image.width} × ${m.image.height}, ${m.image.pixelPacking?.bitsPerPixel}-bit`],
@@ -60,48 +79,56 @@ function describe(p: Picture): HTMLElement[] {
     ["Lens", m.devices?.lens?.fNumber && `f/${m.devices.lens.fNumber.toFixed(1)}`],
     ["Zoom / focus step", m.devices?.lens && `${m.devices.lens.zoomStep} / ${m.devices.lens.focusStep}`],
   ];
-  for (const [term, value] of rows) {
-    if (value !== undefined) list.append(el("dt", term), el("dd", String(value)));
-  }
-  return [el("summary", "Photo info"), list];
+  return rows.flatMap(([term, value]) => (value === undefined ? [] : [el("dt", term), el("dd", String(value))]));
 }
 
-function calibrationStatus(): string {
-  if (!calibration) return "No calibration loaded.";
-  const loaded = `Calibration loaded (${calibration.byHash.size} files).`;
-  if (!picture) return loaded;
-  if (!picture.geometryRef) return `${loaded} Open an .LFR to match a white image.`;
-  if (picture.serialNumber && calibration.serialNumber && picture.serialNumber !== calibration.serialNumber) {
-    return `${loaded} It belongs to a different camera than this photo.`;
+/** The shot's white image, or why there isn't one to use. */
+function calibrationFor(p: Picture): { white?: WhiteImage; problem?: string } {
+  if (!p.raw || !p.geometryRef) return {};
+  if (!calibration) return { problem: "Add your caldata .tar to develop this photo." };
+  if (p.serialNumber && calibration.serialNumber && p.serialNumber !== calibration.serialNumber) {
+    return { problem: "This calibration belongs to a different camera." };
   }
-  const white = findWhiteImage(calibration, picture.geometryRef);
-  return white ? `${loaded} This photo uses white image ${white.name}.` : `${loaded} It has no match for this photo.`;
+  const white = findWhiteImage(calibration, p.geometryRef);
+  return white ? { white } : { problem: "The calibration has no white image for this photo." };
 }
 
 function render(): void {
-  panels.forEach((p) => p.destroy());
-  setPanels(picture ? previewPanels(picture) : []);
-  byId("calibration").textContent = calibrationStatus();
-  byId("name").textContent = pictureName;
-  const info = byId("info");
-  info.hidden = !picture;
-  info.replaceChildren(...(picture ? describe(picture) : []));
+  [photo, ...others].forEach((p) => p?.destroy());
+  viewing = photo = undefined;
+  const [first, ...rest] = picture ? previewPanels(picture) : [];
+  setPanels(first, rest);
+
+  byId("name").textContent = pictureName || "Drop files";
+  byId("hint").textContent = picture
+    ? "drop or click to open another"
+    : calibration
+      ? "calibration loaded; now a photo"
+      : "photo and caldata .tar, or click";
+  const white = picture && calibrationFor(picture).white;
+  byId("calibration").textContent = !calibration
+    ? "No calibration loaded."
+    : `Calibration loaded (${calibration.byHash.size} files).` +
+      (white ? ` This photo uses white image ${white.name}.` : "");
+  byId("details").replaceChildren(...(picture ? describe(picture) : []));
 }
 
 /** GPU work for a shot that has both its raw data and its white image. */
 async function process(): Promise<void> {
   const mine = ++generation;
   const shot = picture;
-  if (!shot?.raw || !shot.geometryRef || !calibration) return;
-  if (shot.serialNumber && calibration.serialNumber && shot.serialNumber !== calibration.serialNumber) return;
-  const white = findWhiteImage(calibration, shot.geometryRef);
+  if (!shot) return;
+  const { white, problem } = calibrationFor(shot);
+  if (problem) status.textContent ||= problem;
   if (!white) return;
   const stale = () => mine !== generation;
   try {
     status.textContent = "Developing on the GPU…";
-    const sensor = await sensorPanel(shot, white, calibration.files.get("HOTPIXEL.BIN"));
+    const sensor = await sensorPanel(shot, white, calibration!.files.get("HOTPIXEL.BIN"));
     if (stale()) return sensor.destroy();
-    setPanels([sensor, ...panels]);
+    // Lytro's preview stays as the photo until ours is ready
+    const previews = photo ? [photo, ...others] : [];
+    setPanels(photo ?? sensor, photo ? [...others, sensor] : []);
 
     status.textContent = "Finding the microlens grid…";
     const { width, height } = shot.metadata.image;
@@ -117,7 +144,7 @@ async function process(): Promise<void> {
     const lensFNumber = shot.metadata.devices?.lens?.fNumber ?? 2;
     const refocus = await refocusPanel(sensor.texture, lattice, pictureName, lensFNumber);
     if (stale()) return refocus.destroy();
-    setPanels([refocus, ...panels]);
+    setPanels(refocus, [sensor, ...previews]);
     status.textContent = "";
   } catch (error) {
     if (!stale()) status.textContent = error instanceof Error ? error.message : String(error);
@@ -149,14 +176,14 @@ const input = byId("files") as HTMLInputElement;
 input.addEventListener("change", () => void open(input.files ?? []));
 addEventListener("dragover", (e) => {
   e.preventDefault();
-  document.body.classList.add("dragging");
+  byId("well").classList.add("dragging");
 });
 addEventListener("dragleave", (e) => {
-  if (!e.relatedTarget) document.body.classList.remove("dragging");
+  if (!e.relatedTarget) byId("well").classList.remove("dragging");
 });
 addEventListener("drop", (e) => {
   e.preventDefault();
-  document.body.classList.remove("dragging");
+  byId("well").classList.remove("dragging");
   void open(e.dataTransfer?.files ?? []);
 });
 render();

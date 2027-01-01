@@ -5,6 +5,7 @@ import { gpuDevice } from "./gpu/device";
 import refocusCode from "./gpu/refocus.wgsl?raw";
 import { screen } from "./gpu/screen";
 import type { Lattice } from "./grid";
+import { histogram } from "./histogram";
 import { el, group, type Panel, pointInPicture, slider } from "./ui";
 
 export async function refocusPanel(
@@ -26,8 +27,10 @@ export async function refocusPanel(
   const linear = device.createSampler({ magFilter: "linear", minFilter: "linear" });
   const array = views.createView({ dimension: "2d-array" });
   let center: [number, number] = [0, 0];
+  const levels = histogram();
+  let pending = 0;
 
-  const render = () => {
+  const paint = () => {
     const radius = apertureRadius(fNumber(), lensFNumber, pitch);
     draw(
       new Float32Array([
@@ -42,6 +45,14 @@ export async function refocusPanel(
       array,
       linear,
     );
+    levels.update(canvas); // readable only in the same task as the draw
+  };
+  // at most once a frame, however fast the sliders move
+  const render = () => {
+    pending ||= requestAnimationFrame(() => {
+      pending = 0;
+      paint();
+    });
   };
 
   // the slider counts in stops, so equal travel is an equal change in blur
@@ -114,7 +125,7 @@ export async function refocusPanel(
 
   const save = el("button", "Export PNG");
   save.addEventListener("click", () => {
-    render(); // the canvas is only readable in the same task as a draw
+    paint(); // the canvas is only readable in the same task as a draw
     canvas.toBlob((blob) => {
       if (!blob) return;
       const link = el("a");
@@ -136,5 +147,9 @@ export async function refocusPanel(
     group("Light", exposure.node, contrast.node, highlights.node, shadows.node, whites.node, blacks.node),
     buttons,
   );
-  return { label: "Photo", stage: canvas, controls, show: render, destroy: () => views.destroy() };
+  const destroy = () => {
+    cancelAnimationFrame(pending);
+    views.destroy();
+  };
+  return { label: "Photo", stage: canvas, controls, histogram: levels.node, show: render, destroy };
 }

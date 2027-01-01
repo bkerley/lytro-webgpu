@@ -12,6 +12,8 @@ export interface Panel {
   stage: HTMLElement;
   /** goes in the sidebar */
   controls: HTMLElement;
+  /** sits above the controls */
+  histogram?: HTMLElement;
   /** redraw after being hidden */
   show?(): void;
   destroy(): void;

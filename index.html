@@ -11,25 +11,35 @@
     <title>lytro-webgpu</title>
   </head>
   <body>
-    <main id="stage">
-      <p id="empty">Drop an .LFP or .LFR photo, and your caldata .tar, anywhere on this page.</p>
-    </main>
+    <main id="stage"></main>
     <aside>
-      <header>
-        <h1>lytro-webgpu</h1>
-        <input id="files" type="file" multiple accept=".lfp,.lfr,.tar" aria-label="Open files" />
-        <p class="note">Files are read in your browser and never uploaded.</p>
+      <label id="well">
+        <input id="files" type="file" multiple accept=".lfp,.lfr,.tar" />
+        <span id="name">Drop files</span>
+        <span id="hint">photo and caldata .tar, or click</span>
+      </label>
+      <p id="status" role="status"></p>
+      <nav aria-label="Sidebar">
+        <button id="photo-tab" aria-controls="photo">Photo</button>
+        <button id="info-tab" aria-controls="about">Info</button>
+      </nav>
+      <div id="photo">
+        <div id="histogram"></div>
+        <div id="controls"></div>
+      </div>
+      <div id="about">
         <p id="calibration" class="note"></p>
-        <p id="status" role="status"></p>
-        <p id="name"></p>
-      </header>
-      <nav id="tabs" aria-label="View"></nav>
-      <div id="controls"></div>
-      <details id="info"></details>
-      <footer>
-        Free software under the GNU AGPL, version 3 or later.
-        <a id="license">License</a>
-      </footer>
+        <dl id="details"></dl>
+        <section id="views" class="group">
+          <h2>Show</h2>
+          <div id="view-list" class="choices"></div>
+          <div id="view-controls"></div>
+        </section>
+        <footer>
+          lytro-webgpu is free software under the GNU AGPL, version 3 or later.
+          <a id="license">License</a>
+        </footer>
+      </div>
     </aside>
     <script type="module" src="/src/main.ts"></script>
   </body>

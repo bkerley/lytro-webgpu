@@ -14,7 +14,6 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
-body.dragging { outline: 3px dashed #0a84ff; outline-offset: -6px; }
 
 #stage { position: relative; background: #000; min-height: 0; }
 #stage > img, #stage > canvas {
@@ -24,22 +23,37 @@ body.dragging { outline: 3px dashed #0a84ff; outline-offset: -6px; }
   height: 100%;
   object-fit: contain;
 }
-#empty { position: absolute; inset: 40% 2rem auto; margin: 0; text-align: center; color: #8e8e93; }
 canvas.refocus { cursor: grab; touch-action: none; }
 canvas.sensor { cursor: zoom-in; }
 canvas.depth { image-rendering: pixelated; }
 
 aside { overflow-y: auto; border-left: 1px solid #000; padding: 1rem; min-height: 0; }
-h1 { margin: 0 0 0.75rem; font-size: 1.1rem; }
 h2 { margin: 0 0 0.5rem; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: #8e8e93; }
 p { margin: 0.4rem 0; }
-input[type="file"] { max-width: 100%; }
 .note { color: #8e8e93; }
 #status { color: #ffd60a; overflow-wrap: anywhere; }
-#status:empty, #name:empty { display: none; }
-#name { font-weight: 600; }
+#status:empty { display: none; }
 
-nav { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.75rem 0; }
+/* the whole box is the file button; the real input stays focusable but unseen */
+#well {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.75rem;
+  text-align: center;
+  border: 2px dashed #48484a;
+  border-radius: 10px;
+  cursor: pointer;
+}
+#well:hover, #well:focus-within { border-color: #8e8e93; }
+#well.dragging { border-color: #0a84ff; background: #0a84ff22; }
+#well input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#name { font-weight: 600; overflow-wrap: anywhere; }
+#hint { color: #8e8e93; font-size: 0.85rem; }
+
+nav { display: flex; gap: 0.25rem; margin: 0.75rem 0; }
+nav button { flex: 1; }
+.histogram { display: block; width: 100%; background: #111; border-radius: 6px; margin-bottom: 0.75rem; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.75rem; }
 button {
   font: inherit;
   color: inherit;
@@ -50,7 +64,7 @@ button {
   cursor: pointer;
 }
 button:hover { background: #48484a; }
-nav button[aria-pressed="true"] { background: #0a84ff; color: #fff; }
+button[aria-pressed="true"] { background: #0a84ff; color: #fff; }
 
 .group { border-top: 1px solid #3a3a3c; padding: 0.75rem 0; }
 .slider { display: grid; grid-template-columns: 1fr auto; margin-bottom: 0.5rem; }
@@ -59,7 +73,6 @@ nav button[aria-pressed="true"] { background: #0a84ff; color: #fff; }
 .buttons { display: flex; gap: 0.5rem; justify-content: flex-end; margin-bottom: 0.75rem; }
 dt { color: #8e8e93; }
 dd { margin: 0 0 0.3rem; }
-summary { cursor: pointer; }
 footer { margin-top: 1.5rem; font-size: 0.85rem; color: #8e8e93; }
 a { color: #0a84ff; }
 
