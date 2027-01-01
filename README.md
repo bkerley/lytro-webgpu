@@ -26,7 +26,7 @@ and point `LYTRO_DATA` at them. Don't commit camera files.
 - [x] Microlens grid fit (Rust/WASM) and light field decode (WebGPU)
 - [x] Refocus, f-number aperture and viewpoint controls, PNG export
 - [x] Exposure, contrast, highlights, shadows, whites and blacks
-- [ ] Hot pixel correction
+- [x] Hot pixel correction, from the list in the caldata
 - [ ] Depth maps, batch processing, lens aberration correction
 
 Original (first generation) Lytro files are not supported.

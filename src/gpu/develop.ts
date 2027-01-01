@@ -9,6 +9,7 @@ export async function develop(
   shot: ArrayBuffer,
   lens: ArrayBuffer,
   p: RawParams,
+  hot: Uint32Array<ArrayBuffer>,
 ): Promise<GPUTexture> {
   const expected = (p.width * p.height * 10) / 8;
   if (shot.byteLength !== expected || lens.byteLength !== expected) {
@@ -37,6 +38,7 @@ export async function develop(
     return await checked(device, () => {
       const inputs = [storage(expected, shot), storage(expected, lens)];
       const flat = storage(p.width * p.height * 4);
+      const mask = storage(hot.byteLength, hot.buffer);
       const rgb = device.createTexture({
         size: [p.width, p.height],
         format: "rgba16float",
@@ -64,7 +66,7 @@ export async function develop(
 
       const params = [uniform(device, flatParams), uniform(device, colorParams)];
       temporary.push(...params);
-      run(flatCode, [{ buffer: params[0]! }, { buffer: inputs[0]! }, { buffer: inputs[1]! }, { buffer: flat }]);
+      run(flatCode, [{ buffer: params[0]! }, { buffer: inputs[0]! }, { buffer: inputs[1]! }, { buffer: flat }, { buffer: mask }]);
       run(demosaicCode, [{ buffer: params[1]! }, { buffer: flat }, rgb.createView()]);
       device.queue.submit([encoder.finish()]);
       return rgb;

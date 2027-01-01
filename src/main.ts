@@ -99,7 +99,7 @@ async function process(): Promise<void> {
   const stale = () => mine !== generation;
   try {
     status.textContent = "Developing on the GPU…";
-    const sensor = await sensorPanel(shot, white);
+    const sensor = await sensorPanel(shot, white, calibration.files.get("HOTPIXEL.BIN"));
     if (stale()) return sensor.destroy();
     setPanels([sensor, ...panels]);
 

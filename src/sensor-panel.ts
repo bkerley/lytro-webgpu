@@ -5,14 +5,19 @@ import { rawParams } from "./gpu/params";
 import { screen } from "./gpu/screen";
 import viewCode from "./gpu/sensor-view.wgsl?raw";
 import type { WhiteImage } from "./lfp/calibration";
+import { hotPixelMask } from "./lfp/hotpixels";
 import type { Picture } from "./lfp/picture";
 import { el, group, pointInPicture, slider } from "./ui";
 
-export async function sensorPanel(picture: Picture, white: WhiteImage) {
+export async function sensorPanel(picture: Picture, white: WhiteImage, hotPixels?: Blob) {
   const device = await gpuDevice();
   const [shot, lens] = await Promise.all([picture.raw!.arrayBuffer(), white.raw.arrayBuffer()]);
   const params = rawParams(picture.metadata);
-  const developed = await develop(device, shot, lens, params);
+  // without a list every bit stays clear and nothing is repaired
+  const hot = hotPixels
+    ? hotPixelMask(await hotPixels.arrayBuffer(), params.width, params.height)
+    : new Uint32Array(Math.ceil((params.width * params.height) / 32));
+  const developed = await develop(device, shot, lens, params, hot);
   let flatWhite: GPUTexture | undefined;
 
   const canvas = el("canvas");
@@ -42,7 +47,7 @@ export async function sensorPanel(picture: Picture, white: WhiteImage) {
     showWhite = toggle.checked;
     // the white image developed against itself at unit gain would be flat, so
     // divide it by a blank frame instead
-    flatWhite ??= showWhite ? await develop(device, lens, blankLens(lens.byteLength), neutral(params)) : undefined;
+    flatWhite ??= showWhite ? await develop(device, lens, blankLens(lens.byteLength), neutral(params), hot) : undefined;
     render();
   });
   canvas.addEventListener("click", (e) => {
