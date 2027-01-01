@@ -31,6 +31,7 @@ export async function refocusPanel(
   let pending = 0;
 
   const paint = () => {
+    if (!canvas.isConnected) return; // nothing would be shown
     const radius = apertureRadius(fNumber(), lensFNumber, pitch);
     draw(
       new Float32Array([
@@ -54,6 +55,14 @@ export async function refocusPanel(
       paint();
     });
   };
+  // A frame drawn before the canvas is on screen can be lost (seen as a black
+  // picture in Safari), so draw when it gets its size and once more after that.
+  const appeared = new ResizeObserver(() => {
+    render();
+    requestAnimationFrame(() => requestAnimationFrame(() => destroyed || render()));
+  });
+  appeared.observe(canvas);
+  let destroyed = false;
 
   // the slider counts in stops, so equal travel is an equal change in blur
   const widest = fNumberForRadius(VIEW_RADIUS + 0.5, lensFNumber, pitch);
@@ -136,7 +145,6 @@ export async function refocusPanel(
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
   });
-  render();
 
   const buttons = el("div");
   buttons.className = "buttons";
@@ -148,6 +156,8 @@ export async function refocusPanel(
     buttons,
   );
   const destroy = () => {
+    destroyed = true;
+    appeared.disconnect();
     cancelAnimationFrame(pending);
     views.destroy();
   };
