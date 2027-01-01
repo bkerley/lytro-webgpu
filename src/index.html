@@ -3,11 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Files stay in the browser: nothing may be sent to another origin. -->
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; form-action 'none'; base-uri 'none'"
-    />
+    <!-- filled in by dev/csp.ts: stricter in a build than under the dev server -->
+    <meta http-equiv="Content-Security-Policy" content="%CSP%" />
     <title>lytro-webgpu</title>
   </head>
   <body>
@@ -46,6 +43,6 @@
         </footer>
       </div>
     </aside>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="./main.ts"></script>
   </body>
 </html>
